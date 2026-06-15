@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de stock — Entradas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root{
+    --bg: #FAF7F2;
+    --surface: #FFFFFF;
+    --ink: #1F2A28;
+    --ink-soft: #5C6B68;
+    --ink-faint: #9AA6A3;
+    --teal: #0F6E56;
+    --teal-light: #E1F5EE;
+    --coral: #D85A30;
+    --coral-light: #FAECE7;
+    --line: #E4DFD6;
+    --line-strong: #CFC8BB;
+    --danger: #B23B3B;
+    --danger-light: #FAEAEA;
+    --radius: 10px;
+    --radius-lg: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  *{ box-sizing: border-box; }
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .app{ max-width: 1100px; margin: 0 auto; padding: 24px 20px 80px; }
+
+  /* Header */
+  header.top{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 8px 0 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 20px;
+  }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand .mark{
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--teal); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:14px; letter-spacing:0.5px;
+    transform: rotate(-3deg);
+  }
+  .brand h1{ font-size:18px; margin:0; font-weight:700; }
+  .brand p{ font-size:12px; color:var(--ink-soft); margin:0; }
+
+  .status{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink-soft); }
+  .status .dot{ width:8px; height:8px; border-radius:50%; background:var(--line-strong); }
+  .status.ok .dot{ background: var(--teal); }
+  .status.err .dot{ background: var(--danger); }
+
+  /* Nav */
+  nav.tabs{ display:flex; gap:6px; margin-bottom: 24px; flex-wrap:wrap; }
+  nav.tabs button{
+    border:1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-soft);
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor:pointer;
+    transition: all .15s ease;
+  }
+  nav.tabs button.active{
+    background: var(--teal); color:#fff; border-color: var(--teal);
+  }
+  nav.tabs button:not(.active):hover{ border-color: var(--line-strong); color: var(--ink); }
+
+  .view{ display:none; }
+  .view.active{ display:block; animation: fade .2s ease; }
+  @keyframes fade{ from{opacity:0; transform: translateY(4px);} to{opacity:1; transform:none;} }
+
+  /* Cards */
+  .card{
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2{ font-size:15px; margin:0 0 14px; font-weight:700; }
+  .card h3{ font-size:13px; margin:0 0 4px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:0.04em; }
+
+  /* Summary row */
+  .summary{ display:grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap:12px; margin-bottom:20px; }
+  .summary .stat{
+    background: var(--surface); border:1px solid var(--line); border-radius: var(--radius-lg);
+    padding: 16px 18px;
+  }
+  .summary .stat .label{ font-size:12px; color:var(--ink-soft); margin-bottom:6px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; }
+  .summary .stat .value{ font-size:24px; font-weight:700; }
+  .summary .stat .value.coral{ color: var(--coral); }
+  .summary .stat .value.teal{ color: var(--teal); }
+
+  /* Ticket-stub style group */
+  .event-group{
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    margin-bottom: 14px;
+    overflow:hidden;
+  }
+  .event-header{
+    display:flex; justify-content:space-between; align-items:center;
+    padding: 14px 18px;
+    cursor:pointer;
+    background: var(--teal-light);
+  }
+  .event-header .ev-name{ font-weight:700; font-size:15px; }
+  .event-header .ev-meta{ font-size:12px; color:var(--teal); font-weight:600; }
+  .event-header .ev-right{ display:flex; align-items:center; gap:16px; }
+  .event-header .chevron{ transition: transform .2s ease; color: var(--teal); }
+  .event-group.open .chevron{ transform: rotate(90deg); }
+
+  .stub-list{ display:none; }
+  .event-group.open .stub-list{ display:block; }
+
+  .stub{
+    display:grid;
+    grid-template-columns: 1fr 90px 90px 90px 70px;
+    gap: 10px;
+    align-items:center;
+    padding: 10px 18px;
+    border-top: 1px dashed var(--line);
+    font-size: 13px;
+  }
+  .stub .seat-info{ color: var(--ink-soft); }
+  .stub .seat-info b{ color: var(--ink); font-weight:600; }
+  .stub .num{ text-align:right; font-weight:600; }
+  .stub .num.muted{ color: var(--ink-soft); font-weight:400; }
+  .stub .days{ text-align:center; }
+  .stub .days .pill{
+    display:inline-block; padding:2px 8px; border-radius:999px;
+    background: var(--bg); font-size:11px; font-weight:700; color: var(--ink-soft);
+    border: 1px solid var(--line);
+  }
+  .stub .check{ display:flex; justify-content:flex-end; }
+  .stub-head{
+    display:grid;
+    grid-template-columns: 1fr 90px 90px 90px 70px;
+    gap:10px; padding: 6px 18px; font-size:11px; font-weight:700; color: var(--ink-faint);
+    text-transform:uppercase; letter-spacing:0.04em; border-top: 1px solid var(--line);
+  }
+  .stub-head span{ text-align:right; }
+  .stub-head span:first-child{ text-align:left; }
+  .stub-head span:last-child{ text-align:right; }
+
+  /* Forms */
+  label{ display:block; font-size:12px; font-weight:700; color:var(--ink-soft); margin-bottom:5px; text-transform:uppercase; letter-spacing:0.03em; }
+  .field{ margin-bottom: 14px; }
+  input, select, textarea{
+    width:100%; padding: 10px 12px; border:1px solid var(--line);
+    border-radius: var(--radius); font-size:14px; background: var(--bg); color: var(--ink);
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus{ outline:none; border-color: var(--teal); background:#fff; }
+  .grid2{ display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3{ display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px){ .grid2, .grid3{ grid-template-columns: 1fr; } }
+
+  button.primary{
+    background: var(--teal); color:#fff; border:none; padding: 12px 22px;
+    border-radius: var(--radius); font-size:14px; font-weight:700; cursor:pointer;
+    transition: opacity .15s;
+  }
+  button.primary:hover{ opacity:0.9; }
+  button.primary:disabled{ opacity:0.5; cursor:not-allowed; }
+  button.secondary{
+    background:none; border:1px solid var(--line-strong); padding: 10px 18px;
+    border-radius: var(--radius); font-size:13px; font-weight:600; cursor:pointer; color:var(--ink);
+  }
+  button.secondary:hover{ border-color: var(--ink-soft); }
+
+  .msg{ padding:10px 14px; border-radius: var(--radius); font-size:13px; margin-top:10px; font-weight:600; }
+  .msg.ok{ background: var(--teal-light); color: var(--teal); }
+  .msg.err{ background: var(--danger-light); color: var(--danger); }
+
+  .ticket-pick{
+    border:1px solid var(--line); border-radius: var(--radius); padding: 10px 12px;
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;
+    font-size:13px; cursor:pointer; transition: all .12s;
+  }
+  .ticket-pick:hover{ border-color: var(--teal); }
+  .ticket-pick.selected{ border-color: var(--teal); background: var(--teal-light); }
+  .ticket-pick input{ width:auto; margin-right:10px; }
+  .ticket-pick .left{ display:flex; align-items:center; }
+
+  .empty{ text-align:center; padding: 40px 20px; color: var(--ink-soft); }
+  .empty i{ font-size:13px; }
+
+  .config-banner{
+    background: var(--coral-light); border:1px solid var(--coral);
+    border-radius: var(--radius-lg); padding: 18px 20px; margin-bottom: 20px;
+    font-size:13px; line-height:1.6;
+  }
+  .config-banner h3{ color: var(--coral); margin:0 0 8px; font-size:14px; }
+  .config-banner code{ background:#fff; padding:2px 6px; border-radius:4px; font-size:12px; }
+  .config-banner input{ margin-top:8px; }
+
+  .loading{ text-align:center; padding:40px; color:var(--ink-soft); font-size:13px; }
+  .spin{
+    display:inline-block; width:16px; height:16px; border:2px solid var(--line);
+    border-top-color: var(--teal); border-radius:50%; animation: spin .7s linear infinite;
+    vertical-align:middle; margin-right:8px;
+  }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+
+  .totalbox{
+    background: var(--bg); border:1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px; margin-top: 14px; display:flex; justify-content:space-between; align-items:center;
+  }
+  .totalbox .t-label{ font-size:13px; color: var(--ink-soft); font-weight:600; }
+  .totalbox .t-value{ font-size:20px; font-weight:700; }
+  .totalbox .t-value.profit-pos{ color: var(--teal); }
+  .totalbox .t-value.profit-neg{ color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark">TIX</div>
+      <div>
+        <h1>Gestión de stock</h1>
+        <p>Conectado a Google Sheets</p>
+      </div>
+    </div>
+    <div class="status" id="connStatus">
+      <span class="dot"></span>
+      <span id="connText">Sin conectar</span>
+    </div>
+  </header>
+
+  <div id="configBanner" class="config-banner" style="display:none;">
+    <h3>Configura el acceso a Google Sheets</h3>
+    <div>
+      Pega tu API key de Google Cloud (con la API de Google Sheets habilitada). El ID de tu hoja y los nombres de pestaña ya están configurados en el código.
+    </div>
+    <input type="text" id="apiKeyInput" placeholder="API key de Google (AIzaSy...)" />
+    <div style="margin-top:10px;">
+      <button class="primary" id="saveKeyBtn">Conectar</button>
+    </div>
+    <div style="margin-top:10px; color:var(--ink-soft);">
+      Nota: la API key se guarda solo en este navegador (localStorage) para no tener que volver a pegarla cada vez.
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-view="stock">Stock</button>
+    <button class="tab-btn" data-view="sales">Ventas</button>
+    <button class="tab-btn" data-view="buy">Registrar compra</button>
+    <button class="tab-btn" data-view="sell">Registrar venta</button>
+    <button class="tab-btn" data-view="import">Importar CSV</button>
+  </nav>
+
+  <!-- STOCK VIEW -->
+  <div class="view active" id="view-stock">
+    <div class="summary" id="stockSummary"></div>
+    <div id="stockList"></div>
+  </div>
+
+  <!-- BUY VIEW -->
+  <div class="view" id="view-buy">
+    <div class="card">
+      <h2>Registrar nueva compra</h2>
+      <form id="buyForm">
+        <div class="grid2">
+          <div class="field">
+            <label>Evento</label>
+            <input type="text" name="Event" required placeholder="ej. Coldplay Madrid 12/09">
+          </div>
+          <div class="field">
+            <label>Días al evento</label>
+            <input type="number" name="Days" placeholder="ej. 45">
+          </div>
+        </div>
+        <div class="grid3">
+          <div class="field">
+            <label>Sección</label>
+            <input type="text" name="Section" placeholder="ej. Tribuna">
+          </div>
+          <div class="field">
+            <label>Zona</label>
+            <input type="text" name="Zone">
+          </div>
+          <div class="field">
+            <label>Fila</label>
+            <input type="text" name="Row">
+          </div>
+        </div>
+        <div class="grid3">
+          <div class="field">
+            <label>Asiento</label>
+            <input type="text" name="Seat">
+          </div>
+          <div class="field">
+            <label>Coste de la entrada (€)</label>
+            <input type="number" step="0.01" name="Ticket_Cost" required placeholder="ej. 80.00">
+          </div>
+          <div class="field">
+            <label>Categoría (Viagogo)</label>
+            <input type="text" name="Category_Viagogo">
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label>ID de compra</label>
+            <input type="text" name="Purchase_ID">
+          </div>
+          <div class="field">
+            <label>Email de compra</label>
+            <input type="text" name="Purchase_email">
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label>Limitaciones</label>
+            <input type="text" name="Limitations" placeholder="ej. solo digital, transferible...">
+          </div>
+          <div class="field">
+            <label>Notas</label>
+            <input type="text" name="Notes">
+          </div>
+        </div>
+        <button type="submit" class="primary">Añadir al inventario</button>
+        <div id="buyMsg"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SELL VIEW -->
+  <div class="view" id="view-sell">
+    <div class="card">
+      <h2>Registrar venta</h2>
+      <div class="field">
+        <label>Evento</label>
+        <select id="sellEventSelect"></select>
+      </div>
+      <div id="sellTicketList"></div>
+      <div class="field" style="margin-top:14px;">
+        <label>ID de venta (Viagogo)</label>
+        <input type="text" id="sellSaleId" placeholder="ej. V-123456">
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label>Precio de venta total (€)</label>
+          <input type="number" step="0.01" id="sellPrice" placeholder="ej. 250.00">
+        </div>
+        <div class="field">
+          <label>Tipo de venta</label>
+          <input type="text" id="sellType" placeholder="ej. Viagogo, directa...">
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label>Email del cliente</label>
+          <input type="text" id="sellClientEmail">
+        </div>
+        <div class="field">
+          <label>Nombre del cliente</label>
+          <input type="text" id="sellClientName">
+        </div>
+      </div>
+      <div class="totalbox" id="sellTotalBox" style="display:none;">
+        <div>
+          <div class="t-label">Coste total seleccionado</div>
+          <div class="t-value" id="sellCostTotal">0 €</div>
+        </div>
+        <div>
+          <div class="t-label">Beneficio estimado</div>
+          <div class="t-value" id="sellProfitTotal">0 €</div>
+        </div>
+      </div>
+      <button class="primary" id="sellSubmitBtn" style="margin-top:16px;" disabled>Registrar venta</button>
+      <div id="sellMsg"></div>
+    </div>
+  </div>
+
+  <!-- SALES (LIST) VIEW -->
+  <div class="view" id="view-sales">
+    <div class="summary" id="salesSummary"></div>
+    <div id="salesList"></div>
+  </div>
+
+  <!-- IMPORT CSV VIEW -->
+  <div class="view" id="view-import">
+    <div class="card">
+      <h2>Importar ventas desde CSV (Viagogo)</h2>
+      <div class="field">
+        <label>Archivo CSV</label>
+        <input type="file" id="csvFile" accept=".csv">
+      </div>
+      <div id="importMsg"></div>
+    </div>
+    <div id="importReview"></div>
+  </div>
+
+</div>
+
+<script>
+/* ====================== CONFIGURACIÓN ====================== */
+const SHEET_ID = "1xfFghFM86Sd7GXJOn9watNwjNNP_hRBbKMea7VUBY6g";
+const TAB_INVENTORY = "INVENTORY";
+const TAB_SALES = "SALES";
+const TAB_MAPPING = "EVENT_MAPPING";
+
+// Columnas de INVENTORY (orden exacto, A..S)
+const INV_COLS = [
+  "Event","Purchase_ID","Purchase_email","Ticket_ID","Days","Section","Zone","Row","Seat",
+  "Limitations","Ticket_Cost","Category_Viagogo","Sell_ID","Sell_Price","Profit","Profitability",
+  "Client_email","Client_name","Notes"
+];
+
+// Columnas de SALES (orden exacto, A..N)
+const SALES_COLS = [
+  "Sale_ID_Viagogo","Event","Days","Section","Row","Seat_From_To","Quantity","Sale_Price_Net",
+  "Ticket_ID_Asignado","Purchase_Cost","Profit","Profitability","Sale_Type","Check"
+];
+
+/* ====================== ESTADO ====================== */
+let API_KEY = localStorage.getItem("sheets_api_key") || "";
+let inventoryRows = []; // cada item: {rowIndex (1-based en sheet, incluye header), data: {...}}
+let salesRows = []; // cada item: {rowIndex, data: {...}}
+let eventMapping = {}; // alias -> evento real (lowercase keys)
+let isLoading = false;
+
+/* ====================== UTILIDADES ====================== */
+function $(sel){ return document.querySelector(sel); }
+function $all(sel){ return Array.from(document.querySelectorAll(sel)); }
+
+function colLetter(idx){
+  // idx 0-based -> letra de columna A, B, ... Z, AA...
+  let s = "";
+  idx += 1;
+  while(idx > 0){
+    let rem = (idx - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    idx = Math.floor((idx - 1) / 26);
+  }
+  return s;
+}
+
+function fmtMoney(n){
+  if (isNaN(n)) return "—";
+  return n.toLocaleString('es-ES', {minimumFractionDigits:2, maximumFractionDigits:2}) + " €";
+}
+
+function setStatus(ok, text){
+  const el = $("#connStatus");
+  el.classList.remove("ok","err");
+  if(ok === true) el.classList.add("ok");
+  if(ok === false) el.classList.add("err");
+  $("#connText").textContent = text;
+}
+
+/* ====================== GOOGLE SHEETS API ====================== */
+async function sheetsGet(range){
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(range)}?key=${API_KEY}`;
+  const res = await fetch(url);
+  if(!res.ok){
+    const err = await res.json().catch(()=>({}));
+    throw new Error(err.error?.message || `Error ${res.status} al leer ${range}`);
+  }
+  const data = await res.json();
+  return data.values || [];
+}
+
+async function sheetsAppend(range, rowValues){
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&key=${API_KEY}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ values: [rowValues] })
+  });
+  if(!res.ok){
+    const err = await res.json().catch(()=>({}));
+    throw new Error(err.error?.message || `Error ${res.status} al escribir en ${range}`);
+  }
+  return res.json();
+}
+
+async function sheetsUpdate(range, rowValues){
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED&key=${API_KEY}`;
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ values: [rowValues] })
+  });
+  if(!res.ok){
+    const err = await res.json().catch(()=>({}));
+    throw new Error(err.error?.message || `Error ${res.status} al actualizar ${range}`);
+  }
+  return res.json();
+}
+
+/* ====================== CARGA DE DATOS ====================== */
+async function loadInventory(){
+  const range = `${TAB_INVENTORY}!A2:S`;
+  const rows = await sheetsGet(range);
+  inventoryRows = rows.map((r, i) => {
+    const data = {};
+    INV_COLS.forEach((col, idx) => data[col] = r[idx] !== undefined ? r[idx] : "");
+    return { rowIndex: i + 2, data }; // +2: fila 1 es header
+  });
+}
+
+async function loadSales(){
+  const range = `${TAB_SALES}!A2:N`;
+  let rows = [];
+  try{
+    rows = await sheetsGet(range);
+  }catch(err){
+    rows = [];
+  }
+  salesRows = rows.map((r, i) => {
+    const data = {};
+    SALES_COLS.forEach((col, idx) => data[col] = r[idx] !== undefined ? r[idx] : "");
+    return { rowIndex: i + 2, data };
+  });
+}
+
+async function loadEventMapping(){
+  const range = `${TAB_MAPPING}!A2:B`;
+  let rows = [];
+  try{
+    rows = await sheetsGet(range);
+  }catch(err){
+    rows = [];
+  }
+  eventMapping = {};
+  rows.forEach(r => {
+    const alias = (r[0] || "").trim();
+    const real = (r[1] || "").trim();
+    if(alias && real){
+      eventMapping[alias.toLowerCase()] = real;
+    }
+  });
+}
+
+function resolveEventName(rawName){
+  const key = (rawName || "").trim().toLowerCase();
+  if(eventMapping[key]) return eventMapping[key];
+  return null; // sin mapeo
+}
+
+/* ====================== VISTA: STOCK ====================== */
+function renderStock(){
+  const available = inventoryRows.filter(r => !r.data.Sell_ID || r.data.Sell_ID.trim() === "");
+
+  // Summary
+  const totalAvailable = available.length;
+  const totalInvested = available.reduce((sum, r) => sum + (parseFloat(r.data.Ticket_Cost) || 0), 0);
+  const events = new Set(available.map(r => r.data.Event)).size;
+
+  $("#stockSummary").innerHTML = `
+    <div class="stat">
+      <div class="label">Entradas disponibles</div>
+      <div class="value">${totalAvailable}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Eventos con stock</div>
+      <div class="value">${events}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Capital invertido</div>
+      <div class="value coral">${fmtMoney(totalInvested)}</div>
+    </div>
+  `;
+
+  if(available.length === 0){
+    $("#stockList").innerHTML = `<div class="empty"><i class="ti ti-ticket"></i><br><br>No hay entradas disponibles en stock.</div>`;
+    return;
+  }
+
+  // Agrupar por evento
+  const groups = {};
+  available.forEach(r => {
+    const ev = r.data.Event || "(sin evento)";
+    if(!groups[ev]) groups[ev] = [];
+    groups[ev].push(r);
+  });
+
+  let html = "";
+  Object.keys(groups).sort().forEach(ev => {
+    const items = groups[ev];
+    const cost = items.reduce((s,r)=> s + (parseFloat(r.data.Ticket_Cost)||0), 0);
+    const days = items[0].data.Days || "—";
+
+    html += `
+      <div class="event-group">
+        <div class="event-header" onclick="toggleGroup(this)">
+          <div>
+            <div class="ev-name">${escapeHtml(ev)}</div>
+            <div class="ev-meta">${items.length} entrada${items.length===1?'':'s'} · ${fmtMoney(cost)} invertido</div>
+          </div>
+          <div class="ev-right">
+            <span class="ev-meta">Días: ${escapeHtml(String(days))}</span>
+            <i class="ti ti-chevron-right chevron"></i>
+          </div>
+        </div>
+        <div class="stub-list">
+          <div class="stub-head">
+            <span>Ubicación</span>
+            <span>Coste</span>
+            <span>Días</span>
+            <span></span>
+            <span></span>
+          </div>
+          ${items.map(r => `
+            <div class="stub">
+              <div class="seat-info"><b>${escapeHtml(r.data.Section || '—')}</b> · Fila ${escapeHtml(r.data.Row || '—')}, Asiento ${escapeHtml(r.data.Seat || '—')}${r.data.Zone ? ' · ' + escapeHtml(r.data.Zone) : ''}</div>
+              <div class="num">${fmtMoney(parseFloat(r.data.Ticket_Cost)||0)}</div>
+              <div class="days"><span class="pill">${escapeHtml(String(r.data.Days || '—'))}</span></div>
+              <div class="num muted">${escapeHtml(r.data.Ticket_ID || '')}</div>
+              <div class="check"></div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  });
+
+  $("#stockList").innerHTML = html;
+}
+
+function toggleGroup(headerEl){
+  headerEl.parentElement.classList.toggle("open");
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, m => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[m]));
+}
+
+/* ====================== VISTA: VENTAS ====================== */
+function renderSales(){
+  if(salesRows.length === 0){
+    $("#salesSummary").innerHTML = "";
+    $("#salesList").innerHTML = `<div class="empty"><i class="ti ti-receipt"></i><br><br>Todavía no hay ventas registradas.</div>`;
+    return;
+  }
+
+  const totalSales = salesRows.length;
+  const totalRevenue = salesRows.reduce((s,r) => s + (parseFloat(r.data.Sale_Price_Net)||0), 0);
+  const totalProfit = salesRows.reduce((s,r) => s + (parseFloat(r.data.Profit)||0), 0);
+
+  $("#salesSummary").innerHTML = `
+    <div class="stat">
+      <div class="label">Ventas registradas</div>
+      <div class="value">${totalSales}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Ingresos totales</div>
+      <div class="value teal">${fmtMoney(totalRevenue)}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Beneficio total</div>
+      <div class="value ${totalProfit >= 0 ? 'teal' : 'coral'}">${fmtMoney(totalProfit)}</div>
+    </div>
+  `;
+
+  // Agrupar por evento, más recientes primero (orden de hoja invertido)
+  const groups = {};
+  salesRows.forEach(r => {
+    const ev = r.data.Event || "(sin evento)";
+    if(!groups[ev]) groups[ev] = [];
+    groups[ev].push(r);
+  });
+
+  let html = "";
+  Object.keys(groups).sort().forEach(ev => {
+    const items = groups[ev];
+    const revenue = items.reduce((s,r)=> s + (parseFloat(r.data.Sale_Price_Net)||0), 0);
+    const profit = items.reduce((s,r)=> s + (parseFloat(r.data.Profit)||0), 0);
+
+    html += `
+      <div class="event-group">
+        <div class="event-header" onclick="toggleGroup(this)">
+          <div>
+            <div class="ev-name">${escapeHtml(ev)}</div>
+            <div class="ev-meta">${items.length} venta${items.length===1?'':'s'} · ${fmtMoney(revenue)} ingresos</div>
+          </div>
+          <div class="ev-right">
+            <span class="ev-meta" style="color: ${profit>=0 ? 'var(--teal)' : 'var(--danger)'}">Beneficio: ${fmtMoney(profit)}</span>
+            <i class="ti ti-chevron-right chevron"></i>
+          </div>
+        </div>
+        <div class="stub-list">
+          <div class="stub-head">
+            <span>Venta</span>
+            <span>Cantidad</span>
+            <span>Ingreso</span>
+            <span>Coste</span>
+            <span>Beneficio</span>
+          </div>
+          ${items.map(r => {
+            const profitVal = parseFloat(r.data.Profit) || 0;
+            return `
+            <div class="stub" style="grid-template-columns: 1fr 70px 90px 90px 90px;">
+              <div class="seat-info"><b>${escapeHtml(r.data.Sale_ID_Viagogo || '—')}</b> · ${escapeHtml(r.data.Section || '—')} ${r.data.Seat_From_To ? '· Asiento ' + escapeHtml(r.data.Seat_From_To) : ''}${r.data.Sale_Type ? ' · ' + escapeHtml(r.data.Sale_Type) : ''}</div>
+              <div class="num muted">${escapeHtml(String(r.data.Quantity || '—'))}</div>
+              <div class="num">${fmtMoney(parseFloat(r.data.Sale_Price_Net)||0)}</div>
+              <div class="num muted">${fmtMoney(parseFloat(r.data.Purchase_Cost)||0)}</div>
+              <div class="num" style="color: ${profitVal>=0 ? 'var(--teal)' : 'var(--danger)'}">${fmtMoney(profitVal)}</div>
+            </div>
+          `;}).join("")}
+        </div>
+      </div>
+    `;
+  });
+
+  $("#salesList").innerHTML = html;
+}
+
+/* ====================== VISTA: COMPRA ====================== */
+$("#buyForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const msgEl = $("#buyMsg");
+  msgEl.innerHTML = "";
+
+  const formData = new FormData(form);
+  const rowValues = INV_COLS.map(col => {
+    if(col === "Sell_ID" || col === "Sell_Price" || col === "Profit" || col === "Profitability" || col === "Client_email" || col === "Client_name"){
+      return ""; // columnas que se rellenan al vender
+    }
+    if(col === "Ticket_ID"){
+      return generateTicketId();
+    }
+    const val = formData.get(col);
+    return val !== null ? val : "";
+  });
+
+  const submitBtn = form.querySelector('button[type="submit"]');
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Guardando...";
+
+  try{
+    await sheetsAppend(`${TAB_INVENTORY}!A:S`, rowValues);
+    msgEl.innerHTML = `<div class="msg ok"><i class="ti ti-check"></i> Entrada añadida correctamente al inventario.</div>`;
+    form.reset();
+    await loadInventory();
+    renderStock();
+    populateSellEventSelect();
+  }catch(err){
+    msgEl.innerHTML = `<div class="msg err"><i class="ti ti-x"></i> ${escapeHtml(err.message)}</div>`;
+  }finally{
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Añadir al inventario";
+  }
+});
+
+function generateTicketId(){
+  return "TKT-" + Date.now().toString(36).toUpperCase();
+}
+
+/* ====================== VISTA: VENTA ====================== */
+let selectedTicketRows = []; // array of inventoryRows entries selected
+
+function populateSellEventSelect(){
+  const available = inventoryRows.filter(r => !r.data.Sell_ID || r.data.Sell_ID.trim() === "");
+  const events = [...new Set(available.map(r => r.data.Event).filter(Boolean))].sort();
+  const select = $("#sellEventSelect");
+  select.innerHTML = `<option value="">Selecciona un evento...</option>` +
+    events.map(ev => `<option value="${escapeHtml(ev)}">${escapeHtml(ev)}</option>`).join("");
+}
+
+$("#sellEventSelect").addEventListener("change", () => {
+  const ev = $("#sellEventSelect").value;
+  selectedTicketRows = [];
+  updateSellTotals();
+  if(!ev){
+    $("#sellTicketList").innerHTML = "";
+    return;
+  }
+  const available = inventoryRows.filter(r =>
+    (!r.data.Sell_ID || r.data.Sell_ID.trim() === "") && r.data.Event === ev
+  );
+  if(available.length === 0){
+    $("#sellTicketList").innerHTML = `<div class="empty">No quedan entradas disponibles para este evento.</div>`;
+    return;
+  }
+  $("#sellTicketList").innerHTML = available.map(r => `
+    <label class="ticket-pick" data-row="${r.rowIndex}">
+      <div class="left">
+        <input type="checkbox" onchange="toggleTicketSelect(${r.rowIndex}, this.checked)">
+        <span>${escapeHtml(r.data.Section || '—')} · Fila ${escapeHtml(r.data.Row || '—')}, Asiento ${escapeHtml(r.data.Seat || '—')}${r.data.Zone ? ' · ' + escapeHtml(r.data.Zone) : ''}</span>
+      </div>
+      <span>${fmtMoney(parseFloat(r.data.Ticket_Cost)||0)}</span>
+    </label>
+  `).join("");
+});
+
+function toggleTicketSelect(rowIndex, checked){
+  const entry = inventoryRows.find(r => r.rowIndex === rowIndex);
+  const labelEl = document.querySelector(`.ticket-pick[data-row="${rowIndex}"]`);
+  if(checked){
+    selectedTicketRows.push(entry);
+    labelEl.classList.add("selected");
+  }else{
+    selectedTicketRows = selectedTicketRows.filter(r => r.rowIndex !== rowIndex);
+    labelEl.classList.remove("selected");
+  }
+  updateSellTotals();
+}
+
+function updateSellTotals(){
+  const totalCost = selectedTicketRows.reduce((s,r) => s + (parseFloat(r.data.Ticket_Cost)||0), 0);
+  const price = parseFloat($("#sellPrice").value) || 0;
+  const profit = price - totalCost;
+
+  if(selectedTicketRows.length > 0){
+    $("#sellTotalBox").style.display = "flex";
+    $("#sellCostTotal").textContent = fmtMoney(totalCost);
+    const profitEl = $("#sellProfitTotal");
+    profitEl.textContent = fmtMoney(profit);
+    profitEl.className = "t-value " + (profit >= 0 ? "profit-pos" : "profit-neg");
+  }else{
+    $("#sellTotalBox").style.display = "none";
+  }
+
+  $("#sellSubmitBtn").disabled = !(selectedTicketRows.length > 0 && price > 0);
+}
+
+/* ====================== LÓGICA COMÚN: REGISTRAR VENTA ====================== */
+// ticketRows: array de entries de inventoryRows (las entradas físicas vendidas)
+// saleInfo: { saleId, ev, price, saleType, clientEmail, clientName }
+async function executeSale(ticketRows, saleInfo){
+  const totalCost = ticketRows.reduce((s,r) => s + (parseFloat(r.data.Ticket_Cost)||0), 0);
+  const price = saleInfo.price;
+  const profit = price - totalCost;
+  const profitability = totalCost > 0 ? (profit / totalCost * 100) : 0;
+  const saleId = saleInfo.saleId || ("S-" + Date.now().toString(36).toUpperCase());
+
+  const ticketIds = ticketRows.map(r => r.data.Ticket_ID).filter(Boolean).join(", ");
+  const seats = ticketRows.map(r => r.data.Seat).filter(Boolean);
+  const seatFromTo = seats.length > 0 ? `${seats[0]}${seats.length>1 ? ' - ' + seats[seats.length-1] : ''}` : "";
+  const days = ticketRows[0]?.data.Days || "";
+  const section = ticketRows[0]?.data.Section || "";
+  const rowVal = ticketRows[0]?.data.Row || "";
+
+  // 1. Añadir fila a SALES
+  const saleRow = SALES_COLS.map(col => {
+    switch(col){
+      case "Sale_ID_Viagogo": return saleId;
+      case "Event": return saleInfo.ev;
+      case "Days": return days;
+      case "Section": return section;
+      case "Row": return rowVal;
+      case "Seat_From_To": return seatFromTo;
+      case "Quantity": return ticketRows.length;
+      case "Sale_Price_Net": return price;
+      case "Ticket_ID_Asignado": return ticketIds;
+      case "Purchase_Cost": return totalCost;
+      case "Profit": return profit;
+      case "Profitability": return Math.round(profitability*100)/100;
+      case "Sale_Type": return saleInfo.saleType || "";
+      case "Check": return "OK";
+      default: return "";
+    }
+  });
+  await sheetsAppend(`${TAB_SALES}!A:N`, saleRow);
+
+  // 2. Actualizar cada fila del inventario vendida
+  const pricePerTicket = price / ticketRows.length;
+  const profitPerTicket = profit / ticketRows.length;
+
+  for(const r of ticketRows){
+    // Sell_ID = col M (idx 12), Sell_Price = N (13), Profit = O (14), Profitability = P (15),
+    // Client_email = Q (16), Client_name = R (17)
+    const updateValues = [
+      saleId,
+      Math.round(pricePerTicket*100)/100,
+      Math.round(profitPerTicket*100)/100,
+      Math.round(((profitPerTicket)/(parseFloat(r.data.Ticket_Cost)||1)*100))/100 + "%",
+      saleInfo.clientEmail || "",
+      saleInfo.clientName || ""
+    ];
+    const range = `${TAB_INVENTORY}!M${r.rowIndex}:R${r.rowIndex}`;
+    await sheetsUpdate(range, updateValues);
+  }
+
+  return { totalCost, profit, profitability, saleId };
+}
+
+$("#sellPrice").addEventListener("input", updateSellTotals);
+
+$("#sellSubmitBtn").addEventListener("click", async () => {
+  const msgEl = $("#sellMsg");
+  msgEl.innerHTML = "";
+  const btn = $("#sellSubmitBtn");
+
+  const price = parseFloat($("#sellPrice").value) || 0;
+  const saleId = $("#sellSaleId").value || "";
+  const clientEmail = $("#sellClientEmail").value || "";
+  const clientName = $("#sellClientName").value || "";
+  const saleType = $("#sellType").value || "";
+  const ev = $("#sellEventSelect").value;
+  const ticketRows = selectedTicketRows;
+
+  btn.disabled = true;
+  btn.textContent = "Guardando...";
+
+  try{
+    await executeSale(ticketRows, { saleId, ev, price, saleType, clientEmail, clientName });
+
+    msgEl.innerHTML = `<div class="msg ok"><i class="ti ti-check"></i> Venta registrada correctamente (${ticketRows.length} entrada${ticketRows.length===1?'':'s'}).</div>`;
+
+    // Reset
+    $("#sellPrice").value = "";
+    $("#sellSaleId").value = "";
+    $("#sellClientEmail").value = "";
+    $("#sellClientName").value = "";
+    $("#sellType").value = "";
+    selectedTicketRows = [];
+    $("#sellTotalBox").style.display = "none";
+
+    await loadInventory();
+    await loadSales();
+    renderStock();
+    renderSales();
+    populateSellEventSelect();
+    $("#sellEventSelect").value = "";
+    $("#sellTicketList").innerHTML = "";
+
+  }catch(err){
+    msgEl.innerHTML = `<div class="msg err"><i class="ti ti-x"></i> ${escapeHtml(err.message)}</div>`;
+  }finally{
+    btn.disabled = false;
+    btn.textContent = "Registrar venta";
+  }
+});
+
+/* ====================== IMPORTAR CSV ====================== */
+let importQueue = []; // array de { csvRow, resolvedEvent, candidates, selectedRowIndexes, status }
+
+$("#csvFile").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const msgEl = $("#importMsg");
+  msgEl.innerHTML = `<div class="loading"><span class="spin"></span>Procesando CSV...</div>`;
+  $("#importReview").innerHTML = "";
+
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    encoding: "UTF-8",
+    complete: (results) => {
+      try{
+        processImportRows(results.data);
+        msgEl.innerHTML = "";
+      }catch(err){
+        msgEl.innerHTML = `<div class="msg err"><i class="ti ti-x"></i> ${escapeHtml(err.message)}</div>`;
+      }
+    },
+    error: (err) => {
+      msgEl.innerHTML = `<div class="msg err"><i class="ti ti-x"></i> ${escapeHtml(err.message)}</div>`;
+    }
+  });
+});
+
+function processImportRows(rows){
+  // Refrescar disponibilidad: tickets disponibles actuales (no usados ya por otra fila de la cola)
+  const usedRowIndexes = new Set();
+
+  importQueue = rows.map(row => {
+    const rawEvent = row["EventName"] || "";
+    const resolvedEvent = resolveEventName(rawEvent);
+    const section = (row["Section"] || "").trim();
+    const quantity = parseInt(row["Quantity"]) || 1;
+    const price = parseFloat((row["TotalSellerNetProceeds"] || "0").toString().replace(",", ".")) || 0;
+    const saleId = row["TransactionId"] || "";
+    const seatFrom = row["SeatFrom"] || "";
+    const seatTo = row["SeatTo"] || "";
+
+    let candidates = [];
+    let autoSelected = [];
+    let status = "needs_event"; // needs_event | needs_tickets | ready | duplicate
+
+    if(resolvedEvent){
+      // Buscar candidatos: disponibles, mismo evento, idealmente misma sección
+      candidates = inventoryRows.filter(r =>
+        (!r.data.Sell_ID || r.data.Sell_ID.trim() === "") &&
+        r.data.Event === resolvedEvent
+      );
+
+      // Priorizar por coincidencia de sección
+      const sameSection = candidates.filter(r => (r.data.Section||"").trim().toLowerCase() === section.toLowerCase());
+      const pool = sameSection.length >= quantity ? sameSection : candidates;
+
+      if(pool.length >= quantity){
+        // auto-seleccionar las primeras N que no estén ya usadas en la cola
+        const free = pool.filter(r => !usedRowIndexes.has(r.rowIndex));
+        if(free.length >= quantity){
+          autoSelected = free.slice(0, quantity);
+          autoSelected.forEach(r => usedRowIndexes.add(r.rowIndex));
+          status = (sameSection.length >= quantity) ? "ready" : "needs_tickets"; // si no coincide sección exacta, pedimos confirmación
+        }else{
+          status = "needs_tickets";
+        }
+      }else{
+        status = "needs_tickets";
+      }
+    }
+
+    // Comprobar si ya existe esta venta (por Sale_ID) en SALES
+    const alreadyImported = salesRows.some(r => r.data.Sale_ID_Viagogo === saleId);
+    if(alreadyImported) status = "duplicate";
+
+    return {
+      rawEvent, resolvedEvent, section, quantity, price, saleId, seatFrom, seatTo,
+      candidates, selectedRowIndexes: autoSelected.map(r => r.rowIndex),
+      status,
+      eventDate: row["EventDate"] || ""
+    };
+  });
+
+  renderImportReview();
+}
+
+function renderImportReview(){
+  if(importQueue.length === 0){
+    $("#importReview").innerHTML = "";
+    return;
+  }
+
+  let html = `<div class="card"><h2>Revisión de importación (${importQueue.length} filas)</h2>`;
+
+  importQueue.forEach((item, idx) => {
+    html += renderImportRow(item, idx);
+  });
+
+  html += `
+    <div style="margin-top:18px;">
+      <button class="primary" id="confirmImportBtn">Confirmar e importar ventas listas</button>
+      <div id="confirmImportMsg"></div>
+    </div>
+  </div>`;
+
+  $("#importReview").innerHTML = html;
+
+  $("#confirmImportBtn").addEventListener("click", confirmImport);
+}
+
+function renderImportRow(item, idx){
+  let badgeColor = "var(--ink-soft)";
+  let badgeBg = "var(--bg)";
+  let badgeText = "";
+
+  if(item.status === "duplicate"){
+    badgeColor = "var(--ink-soft)"; badgeBg = "var(--bg)"; badgeText = "Ya importada";
+  }else if(item.status === "needs_event"){
+    badgeColor = "var(--coral)"; badgeBg = "var(--coral-light)"; badgeText = "Evento sin mapear";
+  }else if(item.status === "needs_tickets"){
+    badgeColor = "var(--coral)"; badgeBg = "var(--coral-light)"; badgeText = "Revisar entradas";
+  }else if(item.status === "ready"){
+    badgeColor = "var(--teal)"; badgeBg = "var(--teal-light)"; badgeText = "Lista";
+  }
+
+  let body = "";
+
+  if(item.status === "needs_event"){
+    body = `
+      <div class="msg err" style="margin-top:8px;">
+        No se encontró un mapeo para "<b>${escapeHtml(item.rawEvent)}</b>" en la pestaña EVENT_MAPPING.
+        Añade una fila con este alias y el evento real, y vuelve a cargar el CSV.
+      </div>`;
+  }else if(item.status === "duplicate"){
+    body = `<div class="msg" style="margin-top:8px; background: var(--bg); color: var(--ink-soft);">Esta venta (ID ${escapeHtml(item.saleId)}) ya existe en SALES. No se importará de nuevo.</div>`;
+  }else{
+    // Mostrar selector de tickets disponibles del evento resuelto
+    const available = inventoryRows.filter(r =>
+      (!r.data.Sell_ID || r.data.Sell_ID.trim() === "") && r.data.Event === item.resolvedEvent
+    );
+
+    if(available.length === 0){
+      body = `<div class="msg err" style="margin-top:8px;">No hay entradas disponibles en stock para "${escapeHtml(item.resolvedEvent)}". Esta venta no se podrá emparejar hasta que registres la compra correspondiente.</div>`;
+    }else{
+      body = `
+        <div style="margin-top:8px; font-size:13px; color:var(--ink-soft);">
+          Selecciona ${item.quantity} entrada${item.quantity===1?'':'s'} de stock que correspondan a esta venta:
+        </div>
+        <div style="margin-top:8px;">
+          ${available.map(r => {
+            const checked = item.selectedRowIndexes.includes(r.rowIndex) ? "checked" : "";
+            const selClass = item.selectedRowIndexes.includes(r.rowIndex) ? "selected" : "";
+            return `
+            <label class="ticket-pick ${selClass}" data-import="${idx}" data-row="${r.rowIndex}">
+              <div class="left">
+                <input type="checkbox" ${checked} onchange="toggleImportTicket(${idx}, ${r.rowIndex}, this.checked)">
+                <span>${escapeHtml(r.data.Section || '—')} · Fila ${escapeHtml(r.data.Row || '—')}, Asiento ${escapeHtml(r.data.Seat || '—')}${r.data.Zone ? ' · ' + escapeHtml(r.data.Zone) : ''}</span>
+              </div>
+              <span>${fmtMoney(parseFloat(r.data.Ticket_Cost)||0)}</span>
+            </label>`;
+          }).join("")}
+        </div>
+      `;
+    }
+  }
+
+  return `
+    <div class="event-group open" style="margin-bottom:10px;">
+      <div class="event-header" style="cursor:default; background: var(--bg);">
+        <div>
+          <div class="ev-name">${escapeHtml(item.resolvedEvent || item.rawEvent)}</div>
+          <div class="ev-meta" style="color:var(--ink-soft);">${escapeHtml(item.section || '—')} · Cantidad: ${item.quantity} · Venta: ${fmtMoney(item.price)} · ID ${escapeHtml(item.saleId)}</div>
+        </div>
+        <div class="ev-right">
+          <span style="font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; color:${badgeColor}; background:${badgeBg};">${badgeText}</span>
+        </div>
+      </div>
+      <div class="stub-list" style="display:block; padding: 10px 18px;">
+        ${body}
+      </div>
+    </div>
+  `;
+}
+
+function toggleImportTicket(idx, rowIndex, checked){
+  const item = importQueue[idx];
+  if(checked){
+    if(!item.selectedRowIndexes.includes(rowIndex)) item.selectedRowIndexes.push(rowIndex);
+  }else{
+    item.selectedRowIndexes = item.selectedRowIndexes.filter(ri => ri !== rowIndex);
+  }
+  // actualizar status
+  if(item.status !== "duplicate" && item.status !== "needs_event"){
+    item.status = (item.selectedRowIndexes.length === item.quantity) ? "ready" : "needs_tickets";
+  }
+  renderImportReview();
+}
+
+async function confirmImport(){
+  const msgEl = $("#confirmImportMsg");
+  const btn = $("#confirmImportBtn");
+  btn.disabled = true;
+  btn.textContent = "Importando...";
+  msgEl.innerHTML = "";
+
+  const readyItems = importQueue.filter(item => item.status === "ready" && item.selectedRowIndexes.length === item.quantity);
+
+  if(readyItems.length === 0){
+    msgEl.innerHTML = `<div class="msg err">No hay ninguna venta lista para importar. Revisa las filas marcadas para completar la selección de entradas.</div>`;
+    btn.disabled = false;
+    btn.textContent = "Confirmar e importar ventas listas";
+    return;
+  }
+
+  let imported = 0;
+  let failed = 0;
+
+  for(const item of readyItems){
+    try{
+      const ticketRows = item.selectedRowIndexes.map(ri => inventoryRows.find(r => r.rowIndex === ri)).filter(Boolean);
+      await executeSale(ticketRows, {
+        saleId: item.saleId,
+        ev: item.resolvedEvent,
+        price: item.price,
+        saleType: "Viagogo (CSV)",
+        clientEmail: "",
+        clientName: ""
+      });
+      // marcar como vendidas localmente para evitar reuso en otras filas de la misma importación
+      ticketRows.forEach(r => { r.data.Sell_ID = item.saleId; });
+      imported++;
+    }catch(err){
+      failed++;
+    }
+  }
+
+  await loadInventory();
+  await loadSales();
+  renderStock();
+  renderSales();
+  populateSellEventSelect();
+
+  msgEl.innerHTML = `<div class="msg ${failed>0?'err':'ok'}"><i class="ti ti-check"></i> Importadas ${imported} venta${imported===1?'':'s'}.${failed>0 ? ` ${failed} fallaron.` : ''}</div>`;
+
+  // Quitar de la cola las importadas correctamente, mantener las pendientes
+  importQueue = importQueue.filter(item => !(item.status === "ready" && item.selectedRowIndexes.length === item.quantity));
+  // recalcular duplicados para las restantes
+  importQueue.forEach(item => {
+    const alreadyImported = salesRows.some(r => r.data.Sale_ID_Viagogo === item.saleId);
+    if(alreadyImported) item.status = "duplicate";
+  });
+  renderImportReview();
+
+  btn.disabled = false;
+  btn.textContent = "Confirmar e importar ventas listas";
+}
+
+/* ====================== NAVEGACIÓN ====================== */
+$all(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $all(".tab-btn").forEach(b => b.classList.remove("active"));
+    $all(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    $(`#view-${btn.dataset.view}`).classList.add("active");
+  });
+});
+
+/* ====================== INICIALIZACIÓN ====================== */
+async function init(){
+  if(!API_KEY){
+    $("#configBanner").style.display = "block";
+    setStatus(false, "Sin conectar");
+    return;
+  }
+  $("#configBanner").style.display = "none";
+  setStatus(null, "Cargando datos...");
+  $("#stockList").innerHTML = `<div class="loading"><span class="spin"></span>Cargando inventario...</div>`;
+  try{
+    await loadInventory();
+    await loadSales();
+    await loadEventMapping();
+    renderStock();
+    renderSales();
+    populateSellEventSelect();
+    setStatus(true, "Conectado");
+  }catch(err){
+    setStatus(false, "Error de conexión");
+    $("#stockList").innerHTML = `<div class="msg err"><i class="ti ti-x"></i> ${escapeHtml(err.message)}</div>`;
+    $("#configBanner").style.display = "block";
+  }
+}
+
+$("#saveKeyBtn").addEventListener("click", () => {
+  const key = $("#apiKeyInput").value.trim();
+  if(!key) return;
+  localStorage.setItem("sheets_api_key", key);
+  API_KEY = key;
+  init();
+});
+
+init();
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.1.0/iconfont/tabler-icons.min.css">
+</body>
+</html>
